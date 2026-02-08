@@ -1,0 +1,146 @@
+\documentclass[12pt]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[russian]{babel}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue
+}
+
+\begin{document}
+
+\begin{center}
+{\Large \textbf{ A3}}\\[0.3em]
+{\large Алгоритм HyperLogLog}\\[0.6em]
+\end{center}
+
+\noindent
+\textbf{Ссылка на репозиторий:} \url{http://github.com/karnaukhovGA69/SET5_A3}\\
+
+\section*{Введение}
+Особенность HyperLogLog да и других аппроксимационных алгоритмов залкючается в том что мы ускоряем работу и используем меньше памяти за счет жертвования точностью,
+Зато мы можем выбрать какой процент ошибок нас устраивает и для него рассчиать нужные параметры и работать с погрешностями
+
+\textbf{HyperLogLog} - нужен для оценки числа уникальных элементов в потоке к моменту времени $t$:
+\[
+F_0^t \;=\; \text{точное число уникальных объектов}, \qquad
+N_t \;=\; \text{оценка HyperLogLog}.
+\]
+
+\section*{Файлики}
+
+\subsection*{RandomStreamGen}
+
+Генерирует поток данных 
+\subsection*{HashFuncGen}
+
+ХешФункция близкая к нормалньому распределению 
+\section*{Это вообще работает??????}
+
+\subsection*{Краткое описание алгоритма}
+
+Для каждого элемента потока вычисляется хеш $x=h(s)\in [0,2^{32})$. Далее:
+\begin{itemize}
+  \item первые $B$ бит хеша образуют индекс регистра: $j = \mathrm{prefix}_B(x)$;
+  \item оставшаяся часть $w$ используется для вычисления ранга $\rho(w)$ - позиции первой единицы;
+  \item обновляется регистр $R[j] = \max(R[j], \rho(w))$.
+\end{itemize}
+
+Оценка мощности множества вычисляется через заряженную формулу из семинаров (гармоническое среднее):
+\[
+N_t \;=\; \alpha_m \cdot m^2 \cdot
+\left(\sum_{j=1}^{m} 2^{-R[j]}\right)^{-1},
+\qquad m = 2^B.
+\]
+
+Также реализована коррекция \textbf{LinearCounting} для потока с малым количеством значений:
+если $N_t \le 2.5m$ и есть пустые регистры, то
+\[
+N_t \leftarrow m \cdot \ln\left(\frac{m}{V}\right),
+\]
+где $V$ - число нулевых ячеек.
+
+\subsection*{Обоснование выбора параметра $B$}
+
+Был выбра выбран параметр:
+\[
+B = 12, \qquad m = 2^{12} = 4096.
+\]
+Мотивация выбора - баланс между точностью и памятью:
+\begin{itemize}
+  \item память стандартной версии (по 1 байту на регистр): $m \cdot 1 = 4096$ байт;
+  \item теоретическая  ошибка 
+  \[
+  \mathrm{RSE} \approx \frac{1.04}{\sqrt{m}} = \frac{1.04}{64} \approx 1.625\%,
+  \]
+  а также оценка в худших случаях
+  \[
+  \mathrm{RSE} \approx \frac{1.3}{\sqrt{m}} = \frac{1.3}{64} \approx 2.031\%.
+  \]
+\end{itemize}
+
+\subsection*{Тестируем}
+
+Параметры задаются в \texttt{main.cpp}:
+\begin{itemize}
+  \item число прогонов: \texttt{NUM\_RUNS = 20};
+  \item размер потока: \texttt{STREAM\_SIZE = 100000};
+  \item число контрольных точек: \texttt{CHECKPOINTS = 50}.
+\end{itemize}
+
+На каждой контрольной точке вычисляются:
+\begin{itemize}
+  \item точное значение $F_0^t$ через \texttt{std::unordered\_set};
+  \item оценка $N_t$ через HyperLogLog;
+  \item выборочное среднее $\mathbb{E}(N_t)$ и стандартное отклонение $\sigma_{N_t}$ по всем прогонам.
+\end{itemize}
+Результаты сохраняются в \texttt{hll\_results.csv}. Графики строятся с помощью \texttt{plot\_result.py} (фуу питон).
+
+\section*{Этап 3. Анализ результатов работы стандартного HyperLogLog}
+
+\subsection*{Точность}
+
+По данным \texttt{hll\_results.csv} сравниваются $N_t$ и $F_0^t$ на контрольных точках. Фактическая ошибка должна укладываться в теоретические оценки для выбранного $B$.
+
+\subsection*{Стабильность оценки (дисперсия)}
+
+Стабильность оценивается через стандартное отклонение $\sigma_{N_t}$. На графике показывается  $\mathbb{E}(N_t)\pm\sigma_{N_t}$.
+
+\subsection*{Эффективность констант и корректировок}
+
+Мы используем константу:
+\[
+\alpha_m = \frac{0.7213}{1 + \frac{1.079}{m}}.
+\]
+В оценке используется множитель $\alpha_m m^2$. Коррекция LinearCounting повышает точность на ранних шагах, когда число уникальных элементов мало и есть много нулевых регистров.
+
+\section*{Этап 4. Усовершенствование: CompactHyperLogLog}
+
+Стандартно хранятся регистры как \texttt{std::vector<uint8\_t>} (8 бит на регистр). При этом значение ранга ограничено, поэтому достаточно 5 бит на регистр.
+
+\begin{itemize}
+  \item стандартная память: $4096$ байт;
+  \item компактная память: $4096 \cdot 5 = 20480$ бит $= 2560$ байт;
+  \item экономия памяти: $37.5\%$.
+\end{itemize}
+Точность сохраняется, так как меняется только способ хранения регистров.
+
+\section*{Графики}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{hll_plots.png}
+  \caption{(1) Сравнение $N_t$ и $F_0^t$; (2) Средняя оценка и область неопределенности $\mathbb{E}(N_t)\pm\sigma_{N_t}$.}
+\end{figure}
+
+\end{document}

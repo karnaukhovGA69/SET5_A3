@@ -40,13 +40,10 @@ def read_csv(csv_path: Path):
 
 setup_russian_font()
 
-parser = argparse.ArgumentParser(description="Построение графиков по результатам HyperLogLog")
-parser.add_argument("--csv", type=str, default="hll_results.csv",
-                    help="CSV файл (по умолчанию: hll_results.csv рядом со скриптом).")
-parser.add_argument("--out", type=str, default="hll_plots.png",
-                    help="PNG файл (по умолчанию: hll_plots.png рядом со скриптом).")
-parser.add_argument("--N", type=int, default=0,
-                    help="Если N>0, ось X будет t = frac*N (размер префикса). Иначе доля потока.")
+parser = argparse.ArgumentParser(add_help=False)
+parser.add_argument("--csv", type=str, default="hll_results.csv")
+parser.add_argument("--out", type=str, default="hll_plots.png")
+parser.add_argument("--N", type=int, default=0)
 args = parser.parse_args()
 
 script_dir = Path(__file__).resolve().parent

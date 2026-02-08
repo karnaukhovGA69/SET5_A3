@@ -4,20 +4,27 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 class HyperLogLog {
 public:
     explicit HyperLogLog(std::uint8_t B)
-        : B_(B),
-          m_(static_cast<std::uint32_t>(1u) << B),
-          regs_(static_cast<std::size_t>(m_), 0) {}
+        : B_(B), m_(0u), regs_() {
+
+        if (B_ == 0u || B_ >= 32u) {
+            throw std::invalid_argument("HyperLogLog: B must be in [1..31]");
+        }
+
+        m_ = static_cast<std::uint32_t>(1u) << B_;
+        regs_.assign(static_cast<std::size_t>(m_), 0u);
+    }
 
     void addHash(std::uint32_t x) {
         const std::uint32_t idx = x >> (32u - B_);
-        const std::uint32_t w = x << B_;
+        const std::uint32_t w = x << B_; 
 
-        std::uint8_t rank;
+        std::uint8_t rank = 0u;
         if (w == 0u) {
             rank = static_cast<std::uint8_t>((32u - B_) + 1u);
         } else {
@@ -35,7 +42,9 @@ public:
 
         for (std::uint8_t r : regs_) {
             Z += std::ldexp(1.0, -static_cast<int>(r));
-            if (r == 0) V++;
+            if (r == 0u) {
+                ++V;
+            }
         }
 
         const double alpha = alphaM();
@@ -45,7 +54,7 @@ public:
             E = m * std::log(m / static_cast<double>(V));
         }
 
-        const double two32 = 4294967296.0;
+        const double two32 = 4294967296.0; 
         if (E > (two32 / 30.0)) {
             E = -two32 * std::log(1.0 - E / two32);
         }
@@ -54,7 +63,7 @@ public:
     }
 
     void reset() {
-        std::fill(regs_.begin(), regs_.end(), 0);
+        std::fill(regs_.begin(), regs_.end(), 0u);
     }
 
 private:
@@ -66,20 +75,15 @@ private:
     }
 
     static std::uint32_t clz32(std::uint32_t x) {
-#if defined(_MSC_VER)
-        unsigned long idx = 0;
-        _BitScanReverse(&idx, x);
-        return static_cast<std::uint32_t>(31u - idx);
-#elif defined(__GNUC__) || defined(__clang__)
-        return static_cast<std::uint32_t>(__builtin_clz(x));
-#else
-        std::uint32_t n = 0;
+        if (x == 0u) {
+            return 32u;
+        }
+        std::uint32_t n = 0u;
         while ((x & 0x80000000u) == 0u) {
-            n++;
-            x <<= 1;
+            ++n;
+            x <<= 1u;
         }
         return n;
-#endif
     }
 
     std::uint8_t B_;
